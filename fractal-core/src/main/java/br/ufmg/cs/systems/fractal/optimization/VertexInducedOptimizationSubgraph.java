@@ -8,6 +8,7 @@ import br.ufmg.cs.systems.fractal.util.ReflectionSerializationUtils;
 import br.ufmg.cs.systems.fractal.util.collection.IntArrayListView;
 import br.ufmg.cs.systems.fractal.optimization.objective.ObjectiveCopyStrategy;
 import com.koloboke.collect.IntCursor;
+import com.koloboke.collect.map.IntIntCursor;
 import com.koloboke.collect.map.IntIntMap;
 import com.koloboke.collect.map.IntObjCursor;
 import com.koloboke.collect.map.IntObjMap;
@@ -199,28 +200,36 @@ public class VertexInducedOptimizationSubgraph implements Externalizable {
      * @param vertex vertex to be added
      */
     private void addVertex(int vertex) {
-        accessVertexNeighborhood(vertex, reusableVertexNeighbors, reusableEdgeNeighbors);
-        IntIntMap adjList = HashIntIntMaps.newMutableMap();
-
         if (adjLists.containsKey(vertex)) {
             throw new RuntimeException("Vertex " + vertex + " is already in the subgraph!");
         }
 
-        for (int i = 0; i < reusableVertexNeighbors.size(); i++) {
+        accessVertexNeighborhood(vertex, reusableVertexNeighbors, reusableEdgeNeighbors);
+        final int neighborhoodSize = reusableVertexNeighbors.size();
+
+        if (neighborhoodSize == 0) {
+            return;
+        }
+
+        IntIntMap adjList = null;
+
+        for (int i = 0; i < neighborhoodSize; i++) {
             int vertexNeighbor = reusableVertexNeighbors.get(i);
-            int edge = reusableEdgeNeighbors.get(i);
             IntIntMap neighborAdjList = adjLists.get(vertexNeighbor);
 
-            adjLists.put(vertex, adjList);
-
             if (neighborAdjList != null) {
-                adjLists.get(vertex).put(vertexNeighbor, edge);
+                if (adjList == null) {
+                    adjList = HashIntIntMaps.newMutableMap();
+                    adjLists.put(vertex, adjList);
+                    this.numVertices++;
+                }
+
+                int edge = reusableEdgeNeighbors.get(i);
+                adjList.put(vertexNeighbor, edge);
                 neighborAdjList.put(vertex, edge);
                 this.numEdges++;
             }
         }
-
-        this.numVertices++;
     }
 
     /**
@@ -292,15 +301,19 @@ public class VertexInducedOptimizationSubgraph implements Externalizable {
      * @param vertex vertex to be removed
      */
     private void removeVertex(int vertex) {
-        accessVertexNeighborhood(vertex, reusableVertexNeighbors, reusableEdgeNeighbors);
-
         if (!adjLists.containsKey(vertex)) {
             throw new RuntimeException("Vertex " + vertex + " is not in the subgraph!");
         }
+        if(adjLists.size() == 1) {
+            throw new RuntimeException("Removing the vertex " + vertex + " produce an empty subgraph");
+        }
 
-        for (int i = 0; i < reusableVertexNeighbors.size(); i++) {
-            int vertexNeighbor = reusableVertexNeighbors.get(i);
-            IntIntMap neighborAdjList = adjLists.get(vertexNeighbor);
+        IntIntMap vertexAdjList = adjLists.remove(vertex);
+        IntIntCursor adjListCursor = vertexAdjList.cursor();
+
+        while(adjListCursor.moveNext()) {
+            int neighbor = adjListCursor.key();
+            IntIntMap neighborAdjList = adjLists.get(neighbor);
 
             if (neighborAdjList != null) {
                 neighborAdjList.remove(vertex);
@@ -308,7 +321,6 @@ public class VertexInducedOptimizationSubgraph implements Externalizable {
             }
         }
 
-        adjLists.remove(vertex);
         this.numVertices--;
     }
 
