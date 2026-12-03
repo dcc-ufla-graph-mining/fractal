@@ -34,8 +34,7 @@ object SubgraphOptimizationCli {
     "--mh" -> "--metaheuristic",
     "--label" -> "--graph-label-type",
     "--tabu-list" -> "--tabu-list-length",
-    "--objective-java" -> "--objective-class",
-    "--objective-javascript" -> "--objective-file"
+    "--obj" -> "--objective-function"
   )
 
   private val requiredOptions = Vector(
@@ -43,13 +42,12 @@ object SubgraphOptimizationCli {
     "--initial-vertices",
     "--initial-solutions",
     "--time-limit-ms",
-    "--metaheuristic"
+    "--metaheuristic",
+    "--objective-function"
   )
 
   private val valueOptions =
     requiredOptions.toSet ++ Set(
-      "--objective-class",
-      "--objective-file",
       "--seed",
       "--graph-label-type",
       "--tabu-list-length"
@@ -79,15 +77,10 @@ object SubgraphOptimizationCli {
        |  --metaheuristic NAME, --mh NAME
        |      One of: ${metaheuristics.mkString(", ")}.
        |
-       |Objective input (exactly one is required):
-       | --objective-class, objective-java CLASS
+       |  --objective-function CLASS, --obj CLASS
        |      Fully qualified Java objective class name.
        |      The class must implement SerializableToDoubleFunction
        |      Supply its JAR and dependencies through Spark's additional JARs.
-       |
-       |  --objective-file, --objective-javascript PATH
-       |      UTF-8 JavaScript file defining function evaluate(subgraph).
-       |      The driver reads the source and distributes it to workers.
        |
        |Optional options:
        |  --seed INT
@@ -110,13 +103,14 @@ object SubgraphOptimizationCli {
        |Each option may be supplied only once, including through aliases.
        |
        |Example application arguments:
-       |  --graph data/citeseer/ --iv 10 --is 100 --tl 1000 --objective-class user.DensityObjective --mh vns
+       |  --graph data/citeseer/ --iv 10 --is 100 --tl 1000 --obj user.DensityObjective --mh vns
        |""".stripMargin
 
   /**
    * Converts arguments to typed settings.
    *
-   * Class availability and serialization are checked later by the loader.
+   * Objective class loading and serialization validation are performed
+   * later by ObjectiveFunctionLoader.
    */
   def parse(args: Array[String]): ParseResult = {
     if (args.isEmpty) {
@@ -135,19 +129,8 @@ object SubgraphOptimizationCli {
         fail(s"Missing required options: ${missing.mkString(", ")}.")
       }
 
-      val objectiveClassName = options.get("--objective-class").map { value =>
-        nonBlank("--objective-class", value)
-      }
-
-      val objectiveFile = options.get("--objective-file").map { value =>
-        nonBlank("--objective-file", value)
-      }
-
-      if (objectiveClassName.isDefined == objectiveFile.isDefined) {
-        fail(
-          "Supply exactly one of --objective-class or --objective-file."
-        )
-      }
+      val objectiveFunction =
+        nonBlank("--objective-function", options("--objective-function"))
 
       val graphPath =
         nonBlank("--graph-path", options("--graph-path"))
@@ -195,8 +178,7 @@ object SubgraphOptimizationCli {
           initialSolutions = initialSolutions,
           seed = seed,
           timeLimitMs = timeLimitMs,
-          objectiveClassName = objectiveClassName,
-          objectiveFile = objectiveFile,
+          objectiveFunction = objectiveFunction,
           metaheuristic = metaheuristic,
           graphLabelType = graphLabelType,
           tabuListLength = tabuListLength
@@ -255,7 +237,7 @@ object SubgraphOptimizationCli {
           args(index)
         }
 
-      if (value.isEmpty) {
+      if (value.trim.isEmpty) {
         fail(s"Missing value for '$suppliedName'.")
       }
 

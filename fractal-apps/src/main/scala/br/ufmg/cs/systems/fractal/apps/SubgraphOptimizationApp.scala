@@ -14,10 +14,8 @@ import com.koloboke.collect.map.hash.HashIntIntMaps
 import com.koloboke.collect.map.{IntIntMap, IntObjCursor}
 import org.apache.spark.{SparkConf, SparkContext}
 import br.ufmg.cs.systems.fractal.optimization.objective.ObjectiveFunctionLoader
-import br.ufmg.cs.systems.fractal.optimization.objective.JavaScriptObjectiveFunction
 
-import java.util.concurrent.{Callable, Executors}
-import java.util.function.ToDoubleFunction
+import java.util.concurrent.Executors
 
 case class SubgraphAndCost(var subgraph: VertexInducedOptimizationSubgraph,
                            var cost: Double)
@@ -33,8 +31,7 @@ final case class SubgraphOptimizationConfig(
                                              initialSolutions: Int,
                                              seed: Int,
                                              timeLimitMs: Long,
-                                             objectiveClassName: Option[String],
-                                             objectiveFile: Option[String],
+                                             objectiveFunction: String,
                                              metaheuristic: String,
                                              graphLabelType: String,
                                              tabuListLength: Option[Int]
@@ -42,9 +39,6 @@ final case class SubgraphOptimizationConfig(
 
 /**
  * Optimizes sampled subgraphs and keeps the highest-scoring result.
- *
- * JavaScript definitions are portable; their runtimes belong to individual
- * optimization runs and are never shared between independent solutions.
  */
 class LocalSearchAggregation(
                               objectiveFunction: SerializableToDoubleFunction[VertexInducedOptimizationSubgraph],
@@ -76,58 +70,36 @@ class LocalSearchAggregation(
   override def aggregate_AGGREGATION_PRIMITIVE(
                                                 internalSubgraph: VertexInducedSubgraph
                                               ): Unit = {
-    val scriptRun = objectiveFunction match {
-      case script: JavaScriptObjectiveFunction =>
-        Some(script.openForRun())
 
-      case _ =>
-        None
-    }
+    val subgraph = new VertexInducedOptimizationSubgraph(
+      internalSubgraph,
+      objectiveFunction
+    )
+
+    val neighborhoodStructures = Array(
+      new SolutionNeighborhoodVertexAdd,
+      new SolutionNeighborhoodVertexRemove,
+      new SolutionNeighborhoodVertexSwap
+    )
+
+    val executor = Executors.newSingleThreadExecutor()
 
     try {
-      val runObjective
-      : SerializableToDoubleFunction[VertexInducedOptimizationSubgraph] =
-        scriptRun match {
-          case Some(script) => script
-          case None => objectiveFunction
-        }
+      val optimization = new SubgraphOptimization()
 
-      val subgraph = new VertexInducedOptimizationSubgraph(
-        internalSubgraph,
-        runObjective
+      optimization.run(
+        metaheuristic,
+        subgraph,
+        neighborhoodStructures,
+        timeLimitMs,
+        tabuListSize,
+        executor
       )
-
-      val neighborhoodStructures = Array(
-        new SolutionNeighborhoodVertexAdd,
-        new SolutionNeighborhoodVertexRemove,
-        new SolutionNeighborhoodVertexSwap
-      )
-
-      val executor = Executors.newSingleThreadExecutor()
-
-      try {
-        val optimization = new SubgraphOptimization()
-
-        optimization.run(
-          metaheuristic,
-          subgraph,
-          neighborhoodStructures,
-          timeLimitMs,
-          tabuListSize,
-          executor
-        )
-      } finally {
-        executor.shutdownNow()
-      }
-
-      // Cancel any remaining guest execution before publishing the result.
-      scriptRun.foreach(_.close())
-
-      map(0L, SubgraphAndCost(subgraph, subgraph.getCost))
     } finally {
-      // Cleanup also covers preparation, evaluation, and aggregation failures.
-      scriptRun.foreach(_.close())
+      executor.shutdownNow()
     }
+
+    map(0L, SubgraphAndCost(subgraph, subgraph.getCost))
   }
 }
 
@@ -314,19 +286,7 @@ object SubgraphOptimizationApp extends Logging {
     val objectiveFunction
     : SerializableToDoubleFunction[VertexInducedOptimizationSubgraph] =
       try {
-        config.objectiveClassName match {
-          case Some(className) =>
-            ObjectiveFunctionLoader.load(className)
-
-          case None =>
-            JavaScriptObjectiveFunction.fromFile(
-              config.objectiveFile.getOrElse {
-                throw new IllegalArgumentException(
-                  "A JavaScript objective file was not supplied."
-                )
-              }
-            )
-        }
+        ObjectiveFunctionLoader.load(config.objectiveFunction)
       } catch {
         case e: IllegalArgumentException =>
           Console.err.println(s"Error: ${e.getMessage}")
@@ -339,10 +299,7 @@ object SubgraphOptimizationApp extends Logging {
           return
       }
 
-    val objectiveDescription =
-      config.objectiveClassName
-        .map(name => s"java:$name")
-        .getOrElse(s"javascript:${config.objectiveFile.get}")
+    val objectiveDescription = s"java:${config.objectiveFunction}"
 
     val metaheuristic = config.metaheuristic match {
       case "vns" => VNS

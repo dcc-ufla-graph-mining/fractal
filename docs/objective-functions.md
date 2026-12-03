@@ -223,7 +223,7 @@ change, or after deleting the framework build directory.
 master_memory=4g \
 worker_cores=4 \
 app_class=br.ufmg.cs.systems.fractal.apps.SubgraphOptimizationApp \
-args="--graph data/citeseer/ --iv 10 --is 20 --tl 1000 --objective-class user.DensityObjective --mh vns" \
+args="--graph data/citeseer/ --iv 10 --is 20 --tl 1000 --obj user.DensityObjective --mh vns" \
 ./bin/fractal-custom-app.sh
 ```
 

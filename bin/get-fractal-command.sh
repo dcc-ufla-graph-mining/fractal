@@ -734,30 +734,8 @@ fi
 uienabled=${uienabled:-false}
 app_class=${app_class:-br.ufmg.cs.systems.fractal.FractalSparkRunner}
 
-# Read the same runtime version used by the Gradle build.
-javascript_runtime_file="$FRACTAL_HOME/conf/javascript-runtime.properties"
 
-if [[ ! -r "$javascript_runtime_file" ]]; then
-    printf 'error: Cannot read %s\n' "$javascript_runtime_file" >&2
-    exit 1
-fi
-
-graaljs_version=""
-
-while IFS='=' read -r property_name property_value || [[ -n "$property_name" ]]; do
-    if [[ "$property_name" == "graaljs.version" ]]; then
-        graaljs_version="$property_value"
-    fi
-done < "$javascript_runtime_file"
-
-if [[ ! "$graaljs_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    printf 'error: Invalid graaljs.version in %s\n' \
-        "$javascript_runtime_file" >&2
-    exit 1
-fi
-
-
-packages="com.koloboke:koloboke-impl-jdk8:1.0.0,com.typesafe.akka:akka-remote_2.13:2.5.23,org.graalvm.js:js:${graaljs_version}"
+packages="com.koloboke:koloboke-impl-jdk8:1.0.0,com.typesafe.akka:akka-remote_2.13:2.5.23"
 
 extrajavaoptions="\"$extrajavaoptions -Dlog4j.configuration=file://$FRACTAL_HOME/conf/log4j.properties ${PROFILER_OPTIONS}\""
 args=${args:-"$labeling $inputgraph $app $total_cores $steps $log_level $steptimelimit $timelimit $induced $fsmsupp $mindensity $query $plabeling $fraction $periodicthreshold $labelsset $gfiltering $budget $seed $topk $outputdir $outputpath $configs"}

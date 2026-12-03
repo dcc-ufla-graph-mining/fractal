@@ -111,7 +111,7 @@ uses the example class `user.DensityObjective`:
 master_memory=4g \
 worker_cores=4 \
 app_class=br.ufmg.cs.systems.fractal.apps.SubgraphOptimizationApp \
-args="--graph data/citeseer/ --iv 10 --is 20 --tl 1000 --objective-class user.DensityObjective --mh vns" \
+args="--graph data/citeseer/ --iv 10 --is 20 --tl 1000 --obj user.DensityObjective --mh vns" \
 ./bin/fractal-custom-app.sh
 ```
 
@@ -150,7 +150,7 @@ Application options are supplied inside the `args` environment variable.
 | `--initial-solutions` | `--is` | Target number of initial solutions | Required; positive integer |
 | `--time-limit-ms` | `--tl` | Metaheuristic time limit per initial solution, in milliseconds | Required; positive integer |
 | `--metaheuristic` | `--mh` | `vns`, `ils`, or `ts` | Required |
-| `--objective-class` | `--objective-java` | Fully qualified Java objective function class name | Required |
+| `--objective-function` | `--obj` | Fully qualified Java objective function class name | Required |
 | `--seed` | — | Integer passed to the sampling strategy; `-1` sets a random seed  | `-1` |
 | `--graph-label-type` | `--label` | `unlabeled`, `vertexlabeled`, or `vertexedgelabeled` | `unlabeled` |
 | `--tabu-list-length` | `--tabu-list` | Tabu list capacity | Required for TS; positive integer |
@@ -357,7 +357,7 @@ Run the example:
 master_memory=4g \
 worker_cores=4 \
 app_class=br.ufmg.cs.systems.fractal.apps.SubgraphOptimizationApp \
-args="--graph data/citeseer/ --iv 10 --is 20 --tl 1000 --objective-class user.DensityObjective --mh vns" \
+args="--graph data/citeseer/ --iv 10 --is 20 --tl 1000 --obj user.DensityObjective --mh vns" \
 ./bin/fractal-custom-app.sh
 ```
 
